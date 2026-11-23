@@ -18,8 +18,9 @@ public class BowInteraction : XRBaseGrabTransformer, IXRSelectFilter
     [SerializeField] private Vector3 maxOffAxisDistance = new(0.25f,0.5f,0.5f); // Radius for the second hand to be considered "holding" the bow
     public BowAnimationAndSound bowAnim;
 
-    [Header("Arrow")]
+    [Header("Arrow&Target")]
     [SerializeField] private GameObject arrow;
+    [SerializeField] private GameObject target;
     [SerializeField] private InputActionProperty rightTrigger;
     private Rigidbody arrowRb;
     private ArrowManager2 am;
@@ -125,19 +126,30 @@ public class BowInteraction : XRBaseGrabTransformer, IXRSelectFilter
             arrowRb.linearVelocity = Vector3.zero;
             arrowRb.isKinematic = true;
         }
+        if (target != null) target.SetActive(true);
     }
 
     public void OnAnyHandReleased(SelectExitEventArgs args)
     {
         // If the hand that just let go IS the primary hand, clear the reference
-        if (args.interactorObject == primaryHand) primaryHand = null;
+        if (args.interactorObject == primaryHand)
+        {
+            primaryHand = null;
+
+            // Immediately cancel the 2nd hand in the same frame before ProcessInteractables runs (prevents 1-frame warp)
+            if (args.interactableObject.isSelected)
+            {
+                args.manager.CancelInteractableSelection(args.interactableObject);
+            }
+            return;
+        }
         else
         {
             if (pullPercent > 0.9f)
             {
                 bowAnim.AnimateBowOnSecondHandRelease(arrow.activeSelf);
                 StartCoroutine(CooldownCoroutine());
-                if (am!=null) am.ShootArrow(pullPercent, triggerReleaseDelay);
+                if (am != null) am.ShootArrow(pullPercent, triggerReleaseDelay);
             }
             else
             {
@@ -146,7 +158,7 @@ public class BowInteraction : XRBaseGrabTransformer, IXRSelectFilter
 
                 if (arrow != null)
                 {
-                    if (!args.isCanceled && am!=null && pullPercent > am.minPullPercent) am.ShootArrow(pullPercent, triggerReleaseDelay);
+                    if (!args.isCanceled && am != null && pullPercent > am.minPullPercent) am.ShootArrow(pullPercent, triggerReleaseDelay);
                     else
                     {
                         arrow.SetActive(false);

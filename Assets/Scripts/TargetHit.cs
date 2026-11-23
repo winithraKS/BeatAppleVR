@@ -1,9 +1,10 @@
 using UnityEngine;
 
-public class TargetHitSound : MonoBehaviour
+public class TargetHit : MonoBehaviour
 {
     [SerializeField] private AudioClip hitSound;
     [SerializeField] private string arrowTag = "Arrow";
+    [SerializeField] private bool selfDestructOnHit = false;
 
     private void OnCollisionEnter(Collision collision)
     {
@@ -11,7 +12,14 @@ public class TargetHitSound : MonoBehaviour
         {
             // Play the clip in 3D world space at the target's position
             AudioSource.PlayClipAtPoint(hitSound, transform.position);
-            collision.gameObject.GetComponent<Rigidbody>().isKinematic = true;
+            if (selfDestructOnHit)
+            {
+                gameObject.SetActive(false);
+            }
+            else
+            {
+                collision.gameObject.GetComponent<Rigidbody>().isKinematic = true;
+            }
         }
     }
 

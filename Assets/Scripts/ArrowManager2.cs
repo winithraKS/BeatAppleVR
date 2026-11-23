@@ -5,8 +5,10 @@ using UnityEngine.InputSystem;
 public class ArrowManager2 : MonoBehaviour, IRadialChoice
 {
     [SerializeField] private AudioClip releaseWArrow;
+    [SerializeField] private GameObject target;
 
     [Header("Ballistics Settings")]
+    [Tooltip("minimum pull percent to show ray")]
     public float minPullPercent = 0.3f; // Minimum draw ratio required to fire a shot
     [SerializeField] private float minLaunchSpeed = 5f;    // Launch speed right at the minimum draw threshold (m/s)
     [SerializeField] private float maxLaunchSpeed = 35f;   // Launch speed at full draw (m/s)
@@ -24,11 +26,13 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
     private Vector3[] pointsBuffer;
 
     private Rigidbody arrowRb;
+    private ArrowRay arrowRay;
     
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
         arrowRb = GetComponent<Rigidbody>();
+        arrowRay = GetComponent<ArrowRay>();
         DrawStraightAim(arrowTip.position, transform.forward);
         pointsBuffer = new Vector3[maxPoints];
         DrawTrajectory(launchSpeed);
@@ -42,6 +46,12 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
 
     public void DrawArrowRay(float pullPercent)
     {
+        if (arrowRay != null && !arrowRay.enableRay)
+        {
+            HideRay();
+            return;
+        }
+
         float spd = GetArrowSpeed(pullPercent);
 
         DrawStraightAim(arrowTip.position, transform.forward);
@@ -114,28 +124,6 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
         return Mathf.Lerp(minLaunchSpeed, maxLaunchSpeed, pullPercent);
     }
 
-    public void SelectChoice(int choice)
-    {
-        print($"{gameObject.name} receive choice {choice}");
-
-        MeshRenderer renderer = GetComponentInChildren<MeshRenderer>();
-        if (renderer == null || renderer.material == null)
-        {
-            Debug.Log($"no renderer or material in {gameObject.name}");
-            return;
-        }
-
-        renderer.material.color = choice switch
-        {
-            0 => Color.red,
-            1 => Color.green,
-            2 => Color.blue,
-            3 => Color.purple,
-            -1 => Color.white,
-            _ => renderer.material.color // Default: keep current color if choice is out of range
-        };
-    }
-
     private void FixedUpdate()
     {
         // Rotate the arrow tip to follow its parabolic flight trajectory while airborne
@@ -178,5 +166,50 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
         Color c = lr.startColor;
         c.a = alpha;
         lr.startColor = lr.endColor = c;
+    }
+
+    public void SelectChoice(int choice)
+    {
+        print($"{gameObject.name} receive choice {choice}");
+
+        //ChangeArrowColor(choice);
+        SwitchTargetDistance(choice);
+    }
+
+    void SwitchTargetDistance(int choice)
+    {
+        if (target == null) return;
+
+        Vector3 origPos = target.transform.position;
+
+        int newZ = choice switch
+        {
+            0 => 12,
+            1 => 15,
+            2 => 18,
+            _ => (int) origPos.z,
+        };
+
+        target.transform.position = new(origPos.x, origPos.y, newZ);
+    }
+
+    void ChangeArrowColor(int choice)
+    {
+        MeshRenderer renderer = GetComponentInChildren<MeshRenderer>();
+        if (renderer == null || renderer.material == null)
+        {
+            Debug.Log($"no renderer or material in {gameObject.name}");
+            return;
+        }
+
+        renderer.material.color = choice switch
+        {
+            0 => Color.red,
+            1 => Color.green,
+            2 => Color.blue,
+            3 => Color.purple,
+            -1 => Color.white,
+            _ => renderer.material.color // Default: keep current color if choice is out of range
+        };
     }
 }
