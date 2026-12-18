@@ -152,9 +152,7 @@ public class RadialMenu : MonoBehaviour
     {
         if (!isRadialActive) return;
 
-        transform.position = hand.position + 0.8f * hand.forward;
-        Vector3 rot = Quaternion.LookRotation(hand.forward, hand.up).eulerAngles;
-        transform.rotation = Quaternion.Euler(rot.x, rot.y, 0f);
+        UpdateTransform();
 
         if (stick != null && stick.action != null)
         {
@@ -205,5 +203,12 @@ public class RadialMenu : MonoBehaviour
 
         // Normalize so diagonal presses (e.g., W+D) have a magnitude of 1.0 just like a real thumbstick
         return new Vector2(x, y).normalized;
+    }
+
+    void UpdateTransform()
+    {
+        transform.position = hand.position + 0.8f * hand.forward;
+        Vector3 rot = Quaternion.LookRotation(hand.forward, hand.up).eulerAngles;
+        transform.rotation = Quaternion.Euler(rot.x, rot.y, 0f);
     }
 }

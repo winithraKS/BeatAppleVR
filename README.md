@@ -13,7 +13,7 @@ This project investigates **four stage-specific aim-assist techniques** to ident
 
 1. **Pull & Aim Stage — *Input Smoothing*:** Filters controller hand tremor during the draw phase to stabilize aiming without inducing severe sensorimotor conflict.
 2. **Release Stage — *Initial Ray Redirection*:** Subtly redirects the initial launch velocity vector toward the target.
-3. **Flight Stage — *In-Flight Bullet Magnetism*:** Applies mid-air trajectory correction.
+3. **Flight Stage — *In-Flight Trajectory Bending*:** Applies mid-air trajectory correction.
 4. **Impact Stage — *Hitbox Expansion*:** Dynamically enlarges the target's effective collision boundary upon impact.
 
 

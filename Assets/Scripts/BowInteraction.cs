@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Events;
@@ -113,9 +114,10 @@ public class BowInteraction : XRBaseGrabTransformer, IXRSelectFilter
     {
         // Record the very first hand that grabs the bow
         primaryHand = args.interactorObject;
+        target?.SetActive(true);
     }
 
-    public void OnHandGrabbed(SelectEnterEventArgs args)
+    public void OnSecondHandGrabbed(SelectEnterEventArgs args)
     {
         if (args.interactorObject == primaryHand) return;
         pullPercent = 0f;
@@ -126,7 +128,7 @@ public class BowInteraction : XRBaseGrabTransformer, IXRSelectFilter
             arrowRb.linearVelocity = Vector3.zero;
             arrowRb.isKinematic = true;
         }
-        if (target != null) target.SetActive(true);
+        target?.SetActive(true);
     }
 
     public void OnAnyHandReleased(SelectExitEventArgs args)
@@ -158,14 +160,17 @@ public class BowInteraction : XRBaseGrabTransformer, IXRSelectFilter
 
                 if (arrow != null)
                 {
-                    if (!args.isCanceled && am != null && pullPercent > am.minPullPercent) am.ShootArrow(pullPercent, triggerReleaseDelay);
+                    if (!args.isCanceled && am != null && pullPercent > am.minPullPercent)
+                    {
+                        StartCoroutine(CooldownCoroutine());
+                        am.ShootArrow(pullPercent, triggerReleaseDelay);
+                    }
                     else
                     {
                         arrow.SetActive(false);
                         arrowRb.linearVelocity = Vector3.zero;
                         if (am != null) am.HideRay();
                     }
-
                 }
             }
         }
@@ -173,6 +178,7 @@ public class BowInteraction : XRBaseGrabTransformer, IXRSelectFilter
         pullPercent = 0f;
     }
 
+    // Coroutine to handle the cooldown period after releasing the bowstring
     IEnumerator CooldownCoroutine()
     {
         finishedCooldown = false;
@@ -189,7 +195,6 @@ public class BowInteraction : XRBaseGrabTransformer, IXRSelectFilter
         if (interactable.isSelected && primaryHand == null) return false;
         if (interactor == primaryHand) return true; // If the interactor is the primary hand, allow the grab
         return finishedCooldown; // If the cooldown is finished, allow the grab; otherwise, deny it
-
     }
 
     private void LateUpdate()
@@ -204,15 +209,6 @@ public class BowInteraction : XRBaseGrabTransformer, IXRSelectFilter
             am.StopAllCoroutines();
             if (pullPercent > am.minPullPercent) am.DrawArrowRay(pullPercent);
             else am.HideRay();
-        }
-    }
-
-    private void FixedUpdate()
-    {
-        // Rotate the arrow tip to follow its parabolic flight trajectory while airborne
-        if (arrowRb != null && !arrowRb.isKinematic && arrowRb.linearVelocity.sqrMagnitude > 0.1f)
-        {
-            arrow.transform.rotation = Quaternion.LookRotation(arrowRb.linearVelocity);
         }
     }
 
