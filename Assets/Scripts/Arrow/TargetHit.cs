@@ -3,23 +3,34 @@ using UnityEngine;
 public class TargetHit : MonoBehaviour
 {
     [SerializeField] private AudioClip hitSound;
-    [SerializeField] private string arrowTag = "Arrow";
+    private string arrowTag = "Arrow";
     [SerializeField] private bool selfDestructOnHit = false;
+    [SerializeField] private bool arrowStruckOnHit = false;
+    [SerializeField] private bool playSoundOnCollision = true;
 
     private void OnCollisionEnter(Collision collision)
     {
-        if (IsArrow(collision.gameObject) && hitSound != null)
+        if (!IsArrow(collision.gameObject)) return;
+
+        if (playSoundOnCollision && hitSound != null)
         {
-            // Play the clip in 3D world space at the target's position
             AudioSource.PlayClipAtPoint(hitSound, transform.position);
-            if (selfDestructOnHit)
+        }
+
+        if (arrowStruckOnHit)
+        {
+            Rigidbody rb = collision.gameObject.GetComponentInParent<Rigidbody>();
+            if (rb != null)
             {
-                gameObject.SetActive(false);
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.isKinematic = true;
             }
-            else
-            {
-                collision.gameObject.GetComponent<Rigidbody>().isKinematic = true;
-            }
+        }
+
+        if (selfDestructOnHit)
+        {
+            gameObject.SetActive(false);
         }
     }
 

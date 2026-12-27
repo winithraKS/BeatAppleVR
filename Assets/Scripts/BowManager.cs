@@ -9,13 +9,13 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Transformers;
 
-public class BowInteraction : XRBaseGrabTransformer, IXRSelectFilter
+public class BowManager : XRBaseGrabTransformer, IXRSelectFilter
 {
     //[SerializeField] private InputActionProperty gripAction;
     [SerializeField] private Transform bowString;
     [SerializeField] private Transform notchPoint;
     [SerializeField] private Transform startPos;
-    [SerializeField] private float cooldown = 0.5f; // Cooldown time in seconds before the bow can be pulled again
+    [SerializeField] private float cooldown = 1f; // Cooldown time in seconds before the bow can be pulled again
     [SerializeField] private Vector3 maxOffAxisDistance = new(0.25f,0.5f,0.5f); // Radius for the second hand to be considered "holding" the bow
     public BowAnimationAndSound bowAnim;
 
@@ -121,11 +121,13 @@ public class BowInteraction : XRBaseGrabTransformer, IXRSelectFilter
     {
         if (args.interactorObject == primaryHand) return;
         pullPercent = 0f;
+        if (triggerReleaseDelayCoroutine != null) StopCoroutine(triggerReleaseDelayCoroutine);
         if (arrow != null)
         {
             if (rightTrigger!=null) arrow.SetActive(rightTrigger.action.IsPressed());
             arrow.transform.SetPositionAndRotation(transform.position, transform.rotation);
             arrowRb.linearVelocity = Vector3.zero;
+            arrowRb.angularVelocity = Vector3.zero;
             arrowRb.isKinematic = true;
         }
         target?.SetActive(true);

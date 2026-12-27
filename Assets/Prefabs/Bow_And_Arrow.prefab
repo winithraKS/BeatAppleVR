@@ -632,6 +632,7 @@ MonoBehaviour:
   maxOffAxisDistance: {x: 0.3, y: 0.4, z: -0.12}
   bowAnim: {fileID: 825369164615555635}
   arrow: {fileID: 0}
+  target: {fileID: 0}
   rightTrigger:
     m_UseReference: 1
     m_Action:
@@ -645,7 +646,6 @@ MonoBehaviour:
       m_Flags: 0
       m_Priority: 0
     m_Reference: {fileID: 83097790271614945, guid: c348712bda248c246b8c49b3db54643f, type: 3}
-  arrowSpeedMultiplier: 40
 --- !u!114 &8423332801617659168
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -734,7 +734,7 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 6967750152675130515}
         m_TargetAssemblyTypeName: BowInteraction, Assembly-CSharp
-        m_MethodName: OnHandGrabbed
+        m_MethodName: OnSecondHandGrabbed
         m_Mode: 0
         m_Arguments:
           m_ObjectArgument: {fileID: 0}

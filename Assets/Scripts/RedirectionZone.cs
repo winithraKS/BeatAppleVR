@@ -13,7 +13,7 @@ public class RedirectionZone : MonoBehaviour
 
     [Header("Input")]
     [SerializeField] private Transform hand;
-    [SerializeField] private InputActionProperty toggleZone;
+    [SerializeField] private InputActionProperty toggleButton;
     [SerializeField] private InputActionProperty stick;
     [SerializeField] private TeleportActivator teleportActivator;
     [SerializeField] private LocomotionProvider turnProvider;
@@ -32,25 +32,25 @@ public class RedirectionZone : MonoBehaviour
 
     private void OnEnable()
     {
-        toggleZone.action.performed += ActivateZone;
-        toggleZone.action.canceled += DeactivateZone;
+        toggleButton.action.performed += ActivateZone;
+        toggleButton.action.canceled += DeactivateZone;
     }
 
     private void OnDisable()
     {
-        toggleZone.action.performed -= ActivateZone;
-        toggleZone.action.canceled -= DeactivateZone;
+        toggleButton.action.performed -= ActivateZone;
+        toggleButton.action.canceled -= DeactivateZone;
     }
 
     void ActivateZone(InputAction.CallbackContext ctx)
     {
         SwitchMode(true);
-        print($"RedirectionZone activated by {ctx.control.displayName}");
+        //print($"RedirectionZone activated by {ctx.control.displayName}");
     }
     void DeactivateZone(InputAction.CallbackContext ctx)
     {
         SwitchMode(false);
-        print($"RedirectionZone deactivated by {ctx.control.displayName}");
+        //print($"RedirectionZone deactivated by {ctx.control.displayName}");
     }
 
     // Only allow zone adjustment when the bow is not being held, to avoid accidental resizing during gameplay

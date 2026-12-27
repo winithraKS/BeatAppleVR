@@ -9,30 +9,24 @@ public enum AssistMode
 
 public class ArrowManager2 : MonoBehaviour, IRadialChoice
 {
-    [SerializeField] private InputActionProperty rayToggleButton;
-    [SerializeField] private AudioClip releaseWArrow;
-    [SerializeField] private AudioClip clickSound;
     [SerializeField] private GameObject target;
 
     [Header("Ballistics Settings")]
     [Tooltip("minimum pull percent to show ray")]
     public float minPullPercent = 0.3f; // Minimum draw ratio required to fire a shot
-    [SerializeField] private float minLaunchSpeed = 5f;    // Launch speed right at the minimum draw threshold (m/s)
-    [SerializeField] private float maxLaunchSpeed = 35f;   // Launch speed at full draw (m/s)
+    [SerializeField] private Vector2 arrowSpdRange = new Vector2(5f, 35f); // Range of arrow speeds based on draw ratio (m/s)
 
     [Header("Ray Settings")]
     [SerializeField] private Transform arrowTip;
     [SerializeField] private LineRenderer raycastLine;
     private float maxAimDistance = 20f;
-
-    [Header("Ray Settings: Trajectory")]
     [SerializeField] private float launchSpeed = 20f;
     [SerializeField] private int maxPoints = 50;
     [SerializeField] private float timeStep = 0.04f;
 
     private Rigidbody rb;
-    private ArrowMathCalculator arrowRay;
-    private bool enableRay = false;
+    private ArrowMathCalculator arrowMath;
+    private TrajectoryToggle rayToggle;
 
     [Header("4 Techniques for Aim Assist")]
     [SerializeField] private LineRenderer noAssistLine;
@@ -47,29 +41,19 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
     void Start()
     {
         rb = GetComponent<Rigidbody>();
-        arrowRay = GetComponent<ArrowMathCalculator>();
-        DrawStraightAim(arrowTip.position, transform.forward);
+        arrowMath = GetComponent<ArrowMathCalculator>();
+        rayToggle = GetComponent<TrajectoryToggle>();
+        DrawRayCast(arrowTip.position, transform.forward);
         pointsBufferNoAssist = new Vector3[maxPoints];
         pointsBufferRayRedirect = new Vector3[maxPoints];
         DrawNoAssistLine(launchSpeed);
         DrawRayRedirectLine(launchSpeed);
     }
 
-    void ToggleRay(InputAction.CallbackContext context)
-    {
-        enableRay = !enableRay;
-        Debug.Log($"enableRay: {!enableRay} -> {enableRay}");
-        //PlayDebugSound();
-        if (clickSound != null) AudioSource.PlayClipAtPoint(clickSound, transform.position);
-    }
-
-    private void OnEnable() { if (rayToggleButton != null) rayToggleButton.action.performed += ToggleRay; }
-    private void OnDisable() { if (rayToggleButton != null) rayToggleButton.action.performed -= ToggleRay; }
-
 
     public void DrawArrowRay(float pullPercent)
     {
-        if (!enableRay)
+        if (!rayToggle.enableRay)
         {
             HideRay();
             return;
@@ -77,7 +61,7 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
 
         float spd = GetArrowSpeed(pullPercent);
 
-        DrawStraightAim(arrowTip.position, transform.forward);
+        DrawRayCast(arrowTip.position, transform.forward);
         DrawNoAssistLine(spd);
         DrawRayRedirectLine(spd);
     }
@@ -87,7 +71,7 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
         Debug.Log($"Shoot! triggerReleaseDelay: {triggerReleaseDelay}");
         if (triggerReleaseDelay > 0) gameObject.SetActive(true);
         if (!gameObject.activeSelf) return;
-        if (releaseWArrow != null) AudioSource.PlayClipAtPoint(releaseWArrow, transform.position);
+        if (rayToggle != null) rayToggle.PlayArrowReleaseSound();
         if (rb != null)
         {
             // Enable physics for flight
@@ -105,7 +89,7 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
         }
     }
 
-    private void DrawStraightAim(Vector3 origin, Vector3 direction)
+    private void DrawRayCast(Vector3 origin, Vector3 direction)
     {
         if (raycastLine == null) return;
         raycastLine.enabled = true;
@@ -133,11 +117,14 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
         SetLineAlpha(rayRedirectLine, 1f);
         Vector3 targetDir = (target.transform.position - transform.position).normalized;
 
-        // bend the arrow's direction slightly towards the target
-        float bendAngleDeg = 3f;
+        //// bend the arrow's direction slightly towards the target
+        //float bendAngleDeg = 3f;
+        //Vector3 bentDir = Vector3.RotateTowards(transform.forward.normalized, targetDir, bendAngleDeg * Mathf.Deg2Rad, 0f);
+        //Vector3 initialVelocity = bentDir.normalized * speed;
 
-        Vector3 bentDir = Vector3.RotateTowards(transform.forward.normalized, targetDir, bendAngleDeg * Mathf.Deg2Rad, 0f);
-        Vector3 initialVelocity = bentDir.normalized * speed;
+        // Use the arrowMath to calculate the adjusted velocity needed to hit the target's edge if the arrow is within the assist area
+        Vector3 initialVelocity = arrowMath.GetNewVelocityForBulletMagnetism(transform.forward.normalized * speed);
+
         AddPointsToLine(rayRedirectLine, initialVelocity, pointsBufferRayRedirect);
 
         return initialVelocity;
@@ -160,10 +147,11 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
         lr.SetPositions(pointsBuffer);
     }
 
+    // arrow speed is proportional to the pull percent, with a minimum threshold (m/s)
     float GetArrowSpeed(float pullPercent)
     {
         if (pullPercent < minPullPercent) return 0f;
-        return Mathf.Lerp(minLaunchSpeed, maxLaunchSpeed, pullPercent);
+        return Mathf.Lerp(arrowSpdRange.x, arrowSpdRange.y, pullPercent);
     }
 
     private void FixedUpdate()
@@ -180,6 +168,7 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
         if (raycastLine != null) raycastLine.enabled = false;
         if (noAssistLine != null) noAssistLine.enabled = false;
         if (rayRedirectLine != null) rayRedirectLine.enabled = false;
+        if (trajectoryBendLine != null) trajectoryBendLine.enabled = false;
     }
 
     private IEnumerator Fadeline(LineRenderer lr, float pullPercent)
@@ -211,16 +200,14 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
         lr.startColor = lr.endColor = c;
     }
 
-    void OnCollisionEnter(Collision collision)
-    {
-        //if (collision.gameObject.CompareTag("Target"))
-        //{
-        //    Debug.Log($"Arrow hit target: {collision.gameObject.name}");
-        //    // Optionally, you can add logic here to handle what happens when the arrow hits the target
-        //}
+    //void OnCollisionEnter(Collision collision)
+    //{
+    //    Debug.Log($"Arrow hit: {collision.gameObject.name} (layer {LayerMask.LayerToName(collision.gameObject.layer)})");
+    //    int ignoreMask = LayerMask.GetMask("IgnoreArrow", "Ignore Raycast");
+    //    if ((ignoreMask & (1 << collision.gameObject.layer)) != 0) return;
 
-        rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.isKinematic = true;
-    }
+    //    rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.isKinematic = true;
+    //}
 
     public void SelectChoice(int choice)
     {
