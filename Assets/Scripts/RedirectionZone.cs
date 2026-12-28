@@ -21,6 +21,7 @@ public class RedirectionZone : MonoBehaviour
     private float zoneAdjustTimer = 0.1f;
     private int currentScale = 0;
     private bool enableZoneAdjust = true;
+    private float startScale = 0;
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
@@ -28,6 +29,7 @@ public class RedirectionZone : MonoBehaviour
         guideUI.SetActive(false);
         zone.SetActive(false);
         enableZoneAdjust = true;
+        startScale = zone.transform.localScale.x;
     }
 
     private void OnEnable()
@@ -128,7 +130,7 @@ public class RedirectionZone : MonoBehaviour
 
     void ResizeZone(float scale)
     {
-        float targetScale = Mathf.Round((1 + scale * sizeAdjustStep) * 10f) / 10f;
+        float targetScale = Mathf.Round((startScale + scale * sizeAdjustStep) * 10f) / 10f;
         zone.transform.localScale = Vector3.one * targetScale;
         zoneAdjustTimer = 0f;
     }

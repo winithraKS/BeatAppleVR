@@ -18,7 +18,7 @@ public class BowDebug : MonoBehaviour
     [SerializeField] private GameObject arrow;
     [SerializeField] private Vector2 dis_mul;
     private Pose startPos;
-    private Coroutine arrowCountdownCoroutine;
+    private float pressStartedAt = 0f;
 
     private void Start()
     {
@@ -55,7 +55,7 @@ public class BowDebug : MonoBehaviour
         }
     }
 
-    private void ToggleActionPerformed(InputAction.CallbackContext context)
+    private void ToggleActionPerformed()
     {
         enableDebug = !enableDebug;
         Debug.Log($"Toggle button pressed. Debug mode is now {(enableDebug ? "enabled" : "disabled")}");
@@ -67,24 +67,6 @@ public class BowDebug : MonoBehaviour
         {
             AudioSource.PlayClipAtPoint(debugOff, transform.position);
         }
-    }
-
-    private void ShootArrow()
-    {
-        print("Debug Shoot!");
-        arrow.SetActive(true);
-        Rigidbody arrowRb = arrow.GetComponent<Rigidbody>();
-        arrowRb.isKinematic = true;
-        arrow.transform.SetPositionAndRotation(startPos.position, startPos.rotation);
-        arrowRb.isKinematic = false;
-        float finalSpeed = dis_mul.x * dis_mul.y;
-        Debug.Log($"drawDistance: {dis_mul.x}, finalSpeed: {finalSpeed}");
-
-        // Propel the arrow forward
-        arrowRb.linearVelocity = arrow.transform.forward * finalSpeed;
-        if (arrowCountdownCoroutine!=null) StopCoroutine(arrowCountdownCoroutine);
-        arrowCountdownCoroutine = StartCoroutine(CountdownBeforeDisableArrow());
-
     }
 
     private void ShootArrow2()
@@ -102,25 +84,24 @@ public class BowDebug : MonoBehaviour
         arrowRb.linearVelocity = transform.forward * speed;
     }
 
-    IEnumerator CountdownBeforeDisableArrow()
-    {
-        yield return new WaitForSeconds(5f);
-    }
-
     private void OnEnable()
     {
-        if (toggleButton != null)
-        {
-            toggleButton.action.performed += ToggleActionPerformed;
-        }
+        if (toggleButton == null || toggleButton.action == null) return;
+        toggleButton.action.performed += OnPress;
+        toggleButton.action.canceled += OnRelease;
     }
 
     private void OnDisable()
     {
-        if (toggleButton != null)
-        {
-            toggleButton.action.performed -= ToggleActionPerformed;
-        }
+        if (toggleButton == null || toggleButton.action == null) return;
+        toggleButton.action.performed -= OnPress;
+        toggleButton.action.canceled -= OnRelease;
+    }
+
+    void OnPress(InputAction.CallbackContext context) => pressStartedAt = Time.time;
+    void OnRelease(InputAction.CallbackContext context)
+    {
+        if (Time.time - pressStartedAt < 0.3f) ToggleActionPerformed();
     }
 
     private void Update()
