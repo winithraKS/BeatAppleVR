@@ -1,21 +1,15 @@
-using System;
-using Unity.VisualScripting;
-using UnityEditor.PackageManager.UI;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using static UnityEditor.ShaderGraph.Internal.KeywordDependentCollection;
 
 public class ArrowMathCalculator : MonoBehaviour
 {
-    [SerializeField] private Transform arrowTip; // Represent the arrow position
     [SerializeField] private Transform target; // Spherical target for the arrow to hit
     [SerializeField] private GameObject assistArea; // Visual representation of the assist area (e.g., a sphere around the target)
 
-    public Vector3 GetNewVelocityForBulletMagnetism(Vector3 originalVelocity)
+    public Vector3 GetNewVelocityForRayRedirection(Vector3 originalVelocity, Vector3 startPos)
     {
         // if it's already hitting the target, no need to adjust
         // if not hitting the target, check if it's in the assist area, if yes, adjust the velocity to hit the edge of the target
-        var (isInAssistArea, isHittingTarget, newVelocity) = BulletMagnetismCalculation(originalVelocity);
+        var (isInAssistArea, isHittingTarget, newVelocity) = VelocityNeededToHitEdge(originalVelocity, startPos);
         return newVelocity;
 
         // 4 cases:
@@ -32,13 +26,13 @@ public class ArrowMathCalculator : MonoBehaviour
 
     // ( whether the arrow is in the assist area, whether the arrow is already hitting the target, the new velocity to hit the edge of the target)
     // example: (true, false, newVelocity) means the arrow is in the assist area but not hitting the target, and we return a new velocity to hit the edge of the target.
-    (bool, bool, Vector3) BulletMagnetismCalculation(Vector3 originalVelocity)
+    public (bool, bool, Vector3) VelocityNeededToHitEdge(Vector3 originalVelocity, Vector3 startPos)
     {
-        Vector3 directionToTarget = target.position - arrowTip.position;
+        Vector3 directionToTarget = target.position - startPos;
         float distance = directionToTarget.magnitude;
 
         // 1. Calculate the velocity needed to hit the center of the target
-        var (isPossibleToHitTarget, centerHitVelocity) = VelocityNeededToHitCenter(arrowTip.position, originalVelocity, directionToTarget);
+        var (isPossibleToHitTarget, centerHitVelocity) = VelocityNeededToHitCenter(originalVelocity, directionToTarget);
         if (!isPossibleToHitTarget) return (false, true, originalVelocity); // No valid trajectory to hit the target with the given speed
 
         float angleDifference = Vector3.Angle(originalVelocity, centerHitVelocity);
@@ -46,6 +40,7 @@ public class ArrowMathCalculator : MonoBehaviour
         // 2. Calculate the angular radius of the target and assist area
         float targetRadius = target.transform.localScale.x / 2f;
         float targetAngularRadius = Mathf.Asin(Mathf.Clamp01(targetRadius / Mathf.Max(distance, 0.001f))) * Mathf.Rad2Deg;
+        if (angleDifference <= targetAngularRadius) return (true, true, originalVelocity);
 
         float assistRadius = assistArea.transform.localScale.x / 2f;
         float assistAngularRadius = Mathf.Asin(Mathf.Clamp01(assistRadius / Mathf.Max(distance, 0.001f))) * Mathf.Rad2Deg;
@@ -57,15 +52,12 @@ public class ArrowMathCalculator : MonoBehaviour
         // 4. Rotate originalVelocity to hit the edge of the target
         float rotateAngleRad = (angleDifference - targetAngularRadius) * Mathf.Deg2Rad;
         Vector3 edgeHitVelocity = Vector3.RotateTowards(originalVelocity, centerHitVelocity, rotateAngleRad, 0f);
-
-        // 5. If the arrow is within the target's angular radius, don't adjust the velocity; otherwise, rotate to hit the edge of the target.
-        Vector3 finalVelocity = angleDifference <= targetAngularRadius ? originalVelocity : edgeHitVelocity;
-        return (true, angleDifference <= targetAngularRadius, finalVelocity);
+        return (true, false, edgeHitVelocity);
     }
 
     // Whether it's possible to hit the target with the given speed and the velocity needed to hit the center of the target
     // if possible, return the velocity needed to hit the center of the target
-    (bool, Vector3) VelocityNeededToHitCenter(Vector3 arrowPosition, Vector3 originalVelocity, Vector3 distanceToTarget)
+    public (bool, Vector3) VelocityNeededToHitCenter(Vector3 originalVelocity, Vector3 distanceToTarget)
     {
         // 1. Calculate the projectile motion equation parameters, in 2D, xz plane is horizontal, y is vertical
         float g = Mathf.Abs(Physics.gravity.y);

@@ -1,13 +1,14 @@
 using System;
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
-using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
 
 public interface IRadialChoice
 {
     public void SelectChoice(int choice);
+    public void CustomizeChoice(GameObject[] choiceArray);
 }
 
 public class RadialMenu : MonoBehaviour
@@ -49,12 +50,12 @@ public class RadialMenu : MonoBehaviour
 
     void Start()
     {
-        if (!debug)
-        {
-            itemParent.gameObject.SetActive(isRadialActive);
-            progressParent.gameObject.SetActive(isRadialActive);
-        }
-        isRadialActive = debug;
+        //if (!debug)
+        //{
+        //    itemParent.gameObject.SetActive(isRadialActive);
+        //    progressParent.gameObject.SetActive(isRadialActive);
+        //}
+        //isRadialActive = debug;
         if (choiceObject != null) choice = choiceObject.GetComponent<IRadialChoice>();
         //print($"{GetType().Name} in {gameObject.name} has choice = {choice}");
 
@@ -74,6 +75,8 @@ public class RadialMenu : MonoBehaviour
             progressImages[i] = progressArray[i].GetComponent<Image>();
             progressImages[i].fillAmount = 0f;
         }
+
+        choice?.CustomizeChoice(itemArray);
     }
 
     GameObject[] SpawnRadial(GameObject prefab, Transform parent)
@@ -81,38 +84,56 @@ public class RadialMenu : MonoBehaviour
         int existingCount = parent.childCount;
         GameObject[] array = new GameObject[n];
 
-        for (int i = 0; i < n; i++)
-        {
-            GameObject radialItem;
+        //for (int i = 0; i < n; i++)
+        //{
+        //    GameObject radialItem;
 
-            if (i < existingCount)
-            {
-                // Reuse existing child placed in Edit mode
-                radialItem = parent.GetChild(i).gameObject;
-                radialItem.SetActive(true);
-            }
-            else
-            {
-                // Instantiate only if existing children are fewer than n
-                radialItem = Instantiate(prefab, parent);
-            }
+        //    if (i < existingCount)
+        //    {
+        //        // Reuse existing child placed in Edit mode
+        //        radialItem = parent.GetChild(i).gameObject;
+        //        radialItem.SetActive(true);
+        //    }
+        //    else
+        //    {
+        //        // Instantiate only if existing children are fewer than n
+        //        radialItem = Instantiate(prefab, parent);
+        //    }
 
-            float angle = 360f / n * i;
-            radialItem.transform.localEulerAngles = new Vector3(0, 0, angle);
+        //    float angle = 360f / n * i;
+        //    radialItem.transform.localEulerAngles = new Vector3(0, 0, angle);
 
-            array[i] = radialItem;
-        }
+        //    array[i] = radialItem;
+        //}
 
-        // Destroy any leftover children if Edit mode had more than n
-        for (int i = existingCount - 1; i >= n; i--)
-        {
-            Transform extra = parent.GetChild(i);
-            extra.SetParent(null); // Detach immediately so childCount updates right away
-            Destroy(extra.gameObject);
-        }
+        //// Destroy any leftover children if Edit mode had more than n
+        //for (int i = existingCount - 1; i >= n; i--)
+        //{
+        //    Transform extra = parent.GetChild(i);
+        //    extra.SetParent(null); // Detach immediately so childCount updates right away
+        //    Destroy(extra.gameObject);
+        //}
 
         Vector3 rot = parent.localEulerAngles;
-        parent.localEulerAngles = new Vector3(rot.x, rot.y, rot.z - (gapAngle - 360f / n)/2f );
+        float topCenterOffsetAngle = (gapAngle - 360f / n) / 2f;
+        parent.localEulerAngles = new Vector3(rot.x, rot.y, rot.z - topCenterOffsetAngle);
+
+        for (int i = parent.childCount - 1; i >= 0; i--)
+        {
+            Transform child = parent.GetChild(i);
+            child.SetParent(null);
+            Destroy(child.gameObject);
+        }
+        for (int i = 0; i < n; i++)
+        {
+            GameObject radialItem = Instantiate(prefab, parent);
+            TMP_Text label = radialItem.GetComponentInChildren<TMP_Text>();
+            float angle = 360f / n * i;
+            radialItem.transform.localEulerAngles = new Vector3(0, 0, angle);
+            //radialItem.GetComponent<Image>().fillAmount = fillMax;
+            if(label!=null) label.transform.rotation = Quaternion.identity;
+            array[i] = radialItem;
+        }
 
         return array;
     }
@@ -150,9 +171,9 @@ public class RadialMenu : MonoBehaviour
 
     private void Update()
     {
-        if (!isRadialActive) return;
+        //if (!isRadialActive) return;
 
-        UpdateTransform();
+        //UpdateTransform();
 
         if (stick != null && stick.action != null)
         {
@@ -182,7 +203,7 @@ public class RadialMenu : MonoBehaviour
                     if (selectTimer >= holdDuration)
                     {
                         //print($"Radial {gameObject.name} select choice {selectedIndex}!");
-                        if (choice!=null) choice.SelectChoice(selectedIndex);
+                        choice?.SelectChoice(selectedIndex);
                     }
                 }
             }
@@ -207,7 +228,7 @@ public class RadialMenu : MonoBehaviour
 
     void UpdateTransform()
     {
-        transform.position = hand.position + 0.8f * hand.forward;
+        transform.position = hand.position + 0.8f * hand.forward - 0.3f * hand.right;
         Vector3 rot = Quaternion.LookRotation(hand.forward, hand.up).eulerAngles;
         transform.rotation = Quaternion.Euler(rot.x, rot.y, 0f);
     }

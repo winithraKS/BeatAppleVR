@@ -1,6 +1,8 @@
 using System.Collections;
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 public enum AssistMode
 {
@@ -26,28 +28,41 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
 
     private Rigidbody rb;
     private ArrowMathCalculator arrowMath;
-    private TrajectoryToggle rayToggle;
+    private TrajectoryPreviewToggle rayToggle;
 
     [Header("4 Techniques for Aim Assist")]
+    [SerializeField] private float turnRateDegPerSec = 10;
+
+    [Header("Line Renderer")]
     [SerializeField] private LineRenderer noAssistLine;
     [SerializeField] private LineRenderer rayRedirectLine;
     [SerializeField] private LineRenderer trajectoryBendLine;
     private Vector3[] pointsBufferNoAssist;
     private Vector3[] pointsBufferRayRedirect;
     private Vector3[] pointsBufferTrajectoryBend;
+    private LineRenderer[] allLine;
+
+    [Header("UI Guide")]
     public AssistMode assistMode = AssistMode.None;
+    [SerializeField] private TMP_Text currentModeText;
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
         rb = GetComponent<Rigidbody>();
         arrowMath = GetComponent<ArrowMathCalculator>();
-        rayToggle = GetComponent<TrajectoryToggle>();
+        rayToggle = GetComponent<TrajectoryPreviewToggle>();
         DrawRayCast(arrowTip.position, transform.forward);
+
+        // Initialize
+        allLine = new LineRenderer[] {noAssistLine, rayRedirectLine,  trajectoryBendLine};
         pointsBufferNoAssist = new Vector3[maxPoints];
         pointsBufferRayRedirect = new Vector3[maxPoints];
+        pointsBufferTrajectoryBend = new Vector3[maxPoints];
         DrawNoAssistLine(launchSpeed);
         DrawRayRedirectLine(launchSpeed);
+        DrawTrajectoryBendLine(launchSpeed);
+        
     }
 
 
@@ -64,6 +79,7 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
         DrawRayCast(arrowTip.position, transform.forward);
         DrawNoAssistLine(spd);
         DrawRayRedirectLine(spd);
+        DrawTrajectoryBendLine(spd);
     }
 
     public void ShootArrow(float pullPercent, float triggerReleaseDelay)
@@ -82,10 +98,12 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
             Debug.Log($"arrow speed {speed}");
 
             // Propel the arrow forward
-            rb.linearVelocity = transform.forward * speed;
-            if (raycastLine != null) StartCoroutine(Fadeline(raycastLine, pullPercent));
-            if (noAssistLine != null) StartCoroutine(Fadeline(noAssistLine, pullPercent));
-            if (rayRedirectLine != null) StartCoroutine(Fadeline(rayRedirectLine, pullPercent));
+            if (assistMode==AssistMode.RayRedirect) rb.linearVelocity = arrowMath.GetNewVelocityForRayRedirection(transform.forward * speed, arrowTip.position);
+            else rb.linearVelocity = transform.forward * speed;
+            if (raycastLine != null) StartCoroutine(Fadeline(raycastLine));
+            if (noAssistLine != null) StartCoroutine(Fadeline(noAssistLine));
+            if (rayRedirectLine != null) StartCoroutine(Fadeline(rayRedirectLine));
+            if (trajectoryBendLine != null) StartCoroutine(Fadeline(trajectoryBendLine));
         }
     }
 
@@ -93,7 +111,7 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
     {
         if (raycastLine == null) return;
         raycastLine.enabled = true;
-        SetLineAlpha(raycastLine, 1f);
+        SetLineAlpha(raycastLine, 0.5f);
 
         raycastLine.positionCount = 2;
         raycastLine.SetPosition(0, origin);
@@ -104,41 +122,65 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
     {
         if (noAssistLine == null) return;
         noAssistLine.enabled = true;
-        SetLineAlpha(noAssistLine, 1f);
+        SetLineAlpha(noAssistLine, assistMode==AssistMode.None? 1f: 0.5f);
 
         AddPointsToLine(noAssistLine, transform.forward * speed, pointsBufferNoAssist);
     }
 
-    public Vector3 DrawRayRedirectLine(float speed)
+    public void DrawRayRedirectLine(float speed)
     {
-        if (rayRedirectLine == null || target == null) return transform.forward * speed;
+        if (rayRedirectLine == null || target == null) return;
 
         rayRedirectLine.enabled = true;
-        SetLineAlpha(rayRedirectLine, 1f);
-        Vector3 targetDir = (target.transform.position - transform.position).normalized;
-
-        //// bend the arrow's direction slightly towards the target
-        //float bendAngleDeg = 3f;
-        //Vector3 bentDir = Vector3.RotateTowards(transform.forward.normalized, targetDir, bendAngleDeg * Mathf.Deg2Rad, 0f);
-        //Vector3 initialVelocity = bentDir.normalized * speed;
+        SetLineAlpha(rayRedirectLine, assistMode==AssistMode.RayRedirect? 1f: 0.5f);
 
         // Use the arrowMath to calculate the adjusted velocity needed to hit the target's edge if the arrow is within the assist area
-        Vector3 initialVelocity = arrowMath.GetNewVelocityForBulletMagnetism(transform.forward.normalized * speed);
+        Vector3 initialVelocity = arrowMath.GetNewVelocityForRayRedirection(transform.forward * speed, arrowTip.position);
 
         AddPointsToLine(rayRedirectLine, initialVelocity, pointsBufferRayRedirect);
-
-        return initialVelocity;
     }
 
-    void AddPointsToLine(LineRenderer lr, Vector3 initialVelocity, Vector3[] pointsBuffer)
+    public void DrawTrajectoryBendLine(float speed)
+    {
+        trajectoryBendLine.enabled = true;
+        SetLineAlpha(trajectoryBendLine, assistMode==AssistMode.TrajectoryBend? 1f: 0.5f);
+
+        AddPointsToLine(trajectoryBendLine, transform.forward * speed, pointsBufferTrajectoryBend, true);
+    }
+
+    void AddPointsToLine(LineRenderer lr, Vector3 initialVelocity, Vector3[] pointsBuffer, bool isTrajectoryBending = false)
     {
         int validPoints = 0;
 
+        // For Trajecoty Bending Simulation
+        Vector3 currentVel = initialVelocity;
+        Vector3 currentPos = arrowTip.position;
         for (int i = 0; i < maxPoints; i++)
         {
             float t = i * timeStep;
-            // s_new = s + ut + (1/2)gt^2
-            Vector3 currentPoint = arrowTip.position + (initialVelocity * t) + (0.5f * t * t * Physics.gravity);
+            Vector3 currentPoint;
+
+            // For Trajectory Bending
+            if (isTrajectoryBending)
+            {
+                // Store current position first so i = 0 starts at arrowTip.position
+                currentPoint = currentPos;
+
+                // Gradually bend toward edge hit velocity and stop once past the target
+                Vector3 edgeVel = arrowMath.VelocityNeededToHitEdge(currentVel, currentPos).Item3;
+                float maxStepRad = turnRateDegPerSec * Mathf.Deg2Rad * timeStep;
+                currentVel = Vector3.RotateTowards(currentVel, edgeVel, maxStepRad, 0f);
+
+                // Advance simulation step (gravity + position)
+                currentVel += Physics.gravity * timeStep;
+                currentPos += currentVel * timeStep;
+            }
+            // For No Assist and Ray Redirection
+            else
+            {
+                // Standard projectile motion: s_new = s + ut + (1/2)gt^2
+                currentPoint = arrowTip.position + (initialVelocity * t) + (0.5f * t * t * Physics.gravity);
+            }
 
             pointsBuffer[validPoints++] = currentPoint;
         }
@@ -156,11 +198,18 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
 
     private void FixedUpdate()
     {
-        // Rotate the arrow tip to follow its parabolic flight trajectory while airborne
-        if (rb != null && !rb.isKinematic && rb.linearVelocity.sqrMagnitude > 0.1f)
+        if (rb == null || rb.isKinematic || rb.linearVelocity.sqrMagnitude <= 0.1) return;
+
+        if (assistMode==AssistMode.TrajectoryBend)
         {
-            transform.rotation = Quaternion.LookRotation(rb.linearVelocity);
+            Vector3 edgeHitVelocity = arrowMath.VelocityNeededToHitEdge(rb.linearVelocity, arrowTip.position).Item3;
+            Vector3 newVelocity = Vector3.RotateTowards(rb.linearVelocity, edgeHitVelocity, turnRateDegPerSec * Mathf.Deg2Rad * Time.fixedDeltaTime, 0f);
+
+            rb.linearVelocity = newVelocity;
         }
+
+        // Rotate the arrow tip to follow its parabolic flight trajectory while airborne
+        transform.rotation = Quaternion.LookRotation(rb.linearVelocity);
     }
 
     public void HideRay()
@@ -171,18 +220,15 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
         if (trajectoryBendLine != null) trajectoryBendLine.enabled = false;
     }
 
-    private IEnumerator Fadeline(LineRenderer lr, float pullPercent)
+    private IEnumerator Fadeline(LineRenderer lr)
     {
         float elapsed = 0f;
         float from = lr.startColor.a;
 
-        // the more pull, the more time
-        float fadeDuration = Mathf.Lerp(1f, 2f, pullPercent);
-
-        while (elapsed < fadeDuration)
+        while (elapsed < 2f)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / fadeDuration);
+            float t = Mathf.Clamp01(elapsed / 2f);
             float alpha = Mathf.Lerp(from, 0f, t);
 
             SetLineAlpha(lr, alpha);
@@ -200,70 +246,35 @@ public class ArrowManager2 : MonoBehaviour, IRadialChoice
         lr.startColor = lr.endColor = c;
     }
 
-    //void OnCollisionEnter(Collision collision)
-    //{
-    //    Debug.Log($"Arrow hit: {collision.gameObject.name} (layer {LayerMask.LayerToName(collision.gameObject.layer)})");
-    //    int ignoreMask = LayerMask.GetMask("IgnoreArrow", "Ignore Raycast");
-    //    if ((ignoreMask & (1 << collision.gameObject.layer)) != 0) return;
-
-    //    rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.isKinematic = true;
-    //}
-
     public void SelectChoice(int choice)
     {
         print($"{gameObject.name} receive choice {choice}");
 
-        //ChangeArrowColor(choice);
-        SwitchTargetDistance(choice);
-        //SwitchAssistMode(choice);
-    }
-
-    void SwitchAssistMode(int choice)
-    {
         assistMode = choice switch
         {
             0 => AssistMode.None,
             1 => AssistMode.RayRedirect,
             2 => AssistMode.TrajectoryBend,
-            3 => AssistMode.HitboxExpand,
+            //3 => AssistMode.HitboxExpand,
             _ => assistMode // Default: keep current mode if choice is out of range
         };
+
+        currentModeText.text = assistMode.ToString();
     }
 
-    void SwitchTargetDistance(int choice)
+    public void CustomizeChoice(GameObject[] choiceArray)
     {
-        if (target == null) return;
-
-        Vector3 origPos = target.transform.position;
-
-        int newZ = choice switch
+        for (int i = 0; i < choiceArray.Length; i++)
         {
-            0 => 12,
-            1 => 15,
-            2 => 18,
-            _ => (int) origPos.z,
-        };
-
-        target.transform.position = new(origPos.x, origPos.y, newZ);
-    }
-
-    void ChangeArrowColor(int choice)
-    {
-        MeshRenderer renderer = GetComponentInChildren<MeshRenderer>();
-        if (renderer == null || renderer.material == null)
-        {
-            Debug.Log($"no renderer or material in {gameObject.name}");
-            return;
+            Image img = choiceArray[i].GetComponent<Image>();
+            if (i < allLine.Length)
+            {
+                Color c = allLine[i].startColor;
+                c.a = 1f;
+                img.color = c;
+                //Debug.Log($"Set choice color to {allLine[i].startColor}");
+            }
+            else img.color = Color.white;
         }
-
-        renderer.material.color = choice switch
-        {
-            0 => Color.red,
-            1 => Color.green,
-            2 => Color.blue,
-            3 => Color.purple,
-            -1 => Color.white,
-            _ => renderer.material.color // Default: keep current color if choice is out of range
-        };
     }
 }

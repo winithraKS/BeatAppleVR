@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class TrajectoryToggle : MonoBehaviour
+public class TrajectoryPreviewToggle : MonoBehaviour
 {
     public bool enableRay = false;
     [SerializeField] private InputActionProperty rayToggleButton;
